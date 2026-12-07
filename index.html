@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CGMA Lucky Draw — XLSX Spin the Wheel</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for .xlsx / .xls / .csv import & export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f4f4f5;
+      color: #09090b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* CGMA Black & Yellow Studio Grid Pattern */
+    .cgma-dark-grid {
+      background-color: #09090b;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(250, 204, 21, 0.2) 0%, transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(234, 179, 8, 0.14) 0%, transparent 45%),
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    }
+
+    /* Responsive High-DPI Wheel Stage */
+    .wheel-stage {
+      position: relative;
+      width: 100%;
+      max-width: 430px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+    }
+
+    #wheel-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 9999px;
+      box-shadow:
+        0 24px 50px -14px rgba(9, 9, 11, 0.45),
+        0 0 0 6px #09090b,
+        0 0 0 11px #facc15,
+        0 0 0 13px #09090b;
+    }
+
+    /* Pointer bounce animation when slices pass */
+    @keyframes pointerTick {
+      0% { transform: translateX(-50%) rotate(0deg); }
+      45% { transform: translateX(-50%) rotate(-14deg); }
+      100% { transform: translateX(-50%) rotate(0deg); }
+    }
+    .pointer-tick {
+      animation: pointerTick 0.14s ease-out;
+    }
+
+    /* Smooth modal & toast animations */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes toastIn {
+      0% { opacity: 0; transform: translateX(24px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    .animate-toast {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 120;
+    }
+
+    /* Dropzone drag-over highlight */
+    .dropzone-active {
+      border-color: #facc15 !important;
+      background-color: rgba(250, 204, 21, 0.12) !important;
+      transform: scale(1.01);
+    }
+
+    /* Subtle custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-yellow-300 selection:text-zinc-950">
+
+  <!-- Confetti Canvas -->
+  <canvas id="confetti-canvas" class="hidden"></canvas>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[115] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Hidden File Input (Reused by Header Button & Dropzone) -->
+  <input id="xlsx-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileInputChange(event)" />
+
+  <!-- ===================================================================== -->
+  <!-- SIMULTANEOUS WINNERS CELEBRATION MODAL                                -->
+  <!-- ===================================================================== -->
+  <div id="winner-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-zinc-950/85 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border-2 border-yellow-400 max-w-3xl w-full overflow-hidden animate-pop">
+      <div class="cgma-dark-grid px-6 py-7 text-center relative overflow-hidden">
+        <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-yellow-300 via-yellow-400 to-amber-500"></div>
+        <div class="w-16 h-16 rounded-2xl bg-yellow-400 text-zinc-950 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-yellow-400/25">
+          <i data-lucide="trophy" class="w-8 h-8 stroke-[2.5]"></i>
+        </div>
+        <h2 id="winner-modal-title" class="text-2xl sm:text-3xl font-black text-white mt-1">Winners Selected!</h2>
+        <p id="winner-modal-subtitle" class="text-xs sm:text-sm text-zinc-300 mt-1"></p>
+      </div>
+
+      <div class="p-5 sm:p-6 max-h-[58vh] overflow-y-auto bg-zinc-50">
+        <div id="winner-modal-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+      </div>
+
+      <div class="px-6 py-4 bg-white border-t border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onclick="copyLatestWinners()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 transition flex items-center gap-2">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span>Copy Winners</span>
+        </button>
+        <button type="button" onclick="closeWinnerModal()" class="px-7 py-2.5 rounded-xl text-sm font-extrabold bg-zinc-950 hover:bg-zinc-800 text-yellow-400 shadow-md transition">
+          Continue
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- COLUMN MAPPING / SHEET PREVIEW MODAL (OPTIONAL OVERRIDE)              -->
+  <!-- ===================================================================== -->
+  <div id="mapper-modal" class="fixed inset-0 z-[95] hidden items-center justify-center bg-zinc-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-lg w-full overflow-hidden animate-pop">
+      <div class="bg-zinc-950 px-5 py-4 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-yellow-400 text-zinc-950 flex items-center justify-center">
+            <i data-lucide="table-2" class="w-4 h-4"></i>
+          </div>
+          <h3 class="text-sm font-extrabold">Column Mapping</h3>
+        </div>
+        <button type="button" onclick="closeMapperModal()" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div id="mapper-sheet-wrap">
+          <label for="mapper-sheet-select" class="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Worksheet Tab</label>
+          <select id="mapper-sheet-select" onchange="onMapperSheetChange()" class="w-full px-3 py-2 bg-zinc-50 border border-zinc-300 rounded-xl text-sm font-semibold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400"></select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="map-col-name" class="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Full Name *</label>
+            <select id="map-col-name" class="w-full px-3 py-2 bg-zinc-50 border border-zinc-300 rounded-xl text-sm font-semibold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400"></select>
+          </div>
+          <div>
+            <label for="map-col-matric" class="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Matric Number</label>
+            <select id="map-col-matric" class="w-full px-3 py-2 bg-zinc-50 border border-zinc-300 rounded-xl text-sm font-semibold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400"></select>
+          </div>
+          <div>
+            <label for="map-col-year" class="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Year</label>
+            <select id="map-col-year" class="w-full px-3 py-2 bg-zinc-50 border border-zinc-300 rounded-xl text-sm font-semibold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400"></select>
+          </div>
+          <div>
+            <label for="map-col-attendance" class="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Attendance Status</label>
+            <select id="map-col-attendance" class="w-full px-3 py-2 bg-zinc-50 border border-zinc-300 rounded-xl text-sm font-semibold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-zinc-50 border-t border-zinc-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeMapperModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-100">Cancel</button>
+        <button type="button" onclick="applyManualMapping()" class="px-5 py-2 rounded-xl text-xs font-extrabold bg-zinc-950 hover:bg-zinc-800 text-yellow-400">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- DUPLICATE MATRIC NUMBERS LIST MODAL                                   -->
+  <!-- ===================================================================== -->
+  <div id="duplicates-modal" class="fixed inset-0 z-[96] hidden items-center justify-center bg-zinc-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-2xl w-full overflow-hidden animate-pop">
+      <div class="bg-zinc-950 px-5 py-4 text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-yellow-400 text-zinc-950 flex items-center justify-center shrink-0">
+            <i data-lucide="copy-check" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 id="duplicates-modal-title" class="text-sm font-extrabold truncate">Duplicate Matric Numbers</h3>
+            <p id="duplicates-modal-subtitle" class="text-[11px] text-zinc-400 truncate"></p>
+          </div>
+        </div>
+        <button type="button" onclick="closeDuplicatesModal()" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="duplicates-modal-list" class="p-4 sm:p-5 max-h-[60vh] overflow-y-auto space-y-2 bg-zinc-50"></div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-zinc-200 flex items-center justify-between gap-2">
+        <button type="button" onclick="copyDuplicatesList()" class="px-4 py-2 rounded-xl text-xs font-bold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 transition flex items-center gap-1.5">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy List</span>
+        </button>
+        <button type="button" onclick="closeDuplicatesModal()" class="px-5 py-2 rounded-xl text-xs font-extrabold bg-zinc-950 hover:bg-zinc-800 text-yellow-400">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP NAVIGATION BAR (CGMA BLACK, YELLOW & WHITE)                       -->
+  <!-- ===================================================================== -->
+  <header class="bg-zinc-950 text-white border-b-2 border-yellow-400 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-yellow-400 text-zinc-950 flex items-center justify-center shadow-md shadow-yellow-400/20 shrink-0">
+          <i data-lucide="disc-3" class="w-6 h-6 stroke-[2.5]"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-black tracking-tight text-white">CGMA <span class="text-yellow-400">Lucky Draw</span></h1>
+          <p id="header-file-status" class="text-[11px] text-zinc-400 truncate">No file loaded</p>
+        </div>
+      </div>
+
+      <!-- Quick Action Buttons -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" onclick="triggerFileUpload()" class="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-zinc-950 text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>Import .XLSX</span>
+        </button>
+
+        <button id="btn-open-mapper" type="button" onclick="openMapperModal()" class="hidden px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/15 transition flex items-center gap-1.5" title="Adjust Column Mapping">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>Columns</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTENT AREA                                                     -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- STEP 1: XLSX IMPORT HERO (SHOWN FULL WHEN NO FILE LOADED)           -->
+    <!-- =================================================================== -->
+    <section id="import-hero-section" class="animate-pop">
+      <div id="xlsx-dropzone"
+        onclick="triggerFileUpload()"
+        ondragover="handleDragOver(event)"
+        ondragleave="handleDragLeave(event)"
+        ondrop="handleFileDrop(event)"
+        class="cgma-dark-grid rounded-3xl border-2 border-dashed border-zinc-700 hover:border-yellow-400 p-10 sm:p-14 text-center cursor-pointer transition-all shadow-xl">
+
+        <div class="w-16 h-16 rounded-2xl bg-yellow-400 text-zinc-950 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-yellow-400/20">
+          <i data-lucide="upload-cloud" class="w-8 h-8 stroke-[2.25]"></i>
+        </div>
+
+        <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Import Event Attendance <span class="text-yellow-400">.XLSX</span></h2>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-7" onclick="event.stopPropagation()">
+          <button type="button" onclick="triggerFileUpload()" class="px-6 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-extrabold text-sm shadow-lg transition flex items-center gap-2">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            <span>Choose .XLSX / .CSV File</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- STEP 2: MAIN LUCKY DRAW WORKSPACE (VISIBLE ONCE DATA IS LOADED)     -->
+    <!-- =================================================================== -->
+    <section id="draw-workspace" class="hidden space-y-5">
+
+      <!-- Compact Loaded File Info & Quick Filters Strip -->
+      <div id="file-summary-strip" class="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-zinc-950 text-yellow-400 flex items-center justify-center shrink-0">
+            <i data-lucide="file-check-2" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <p id="loaded-filename" class="text-sm font-extrabold text-zinc-950 truncate">attendance.xlsx</p>
+              <span id="attending-count-badge" class="px-2.5 py-0.5 rounded-md text-xs font-mono font-extrabold bg-yellow-300 text-zinc-950">0 attending</span>
+              <span id="loaded-count-badge" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-zinc-100 text-zinc-700">0 total</span>
+              <button id="dedup-info-badge" type="button" onclick="openDuplicatesModal()" class="hidden px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition inline-flex items-center gap-1 cursor-pointer" title="Click to view duplicate entries">0 duplicates removed</button>
+            </div>
+            <p id="loaded-years-summary" class="text-xs text-zinc-500 truncate mt-0.5">Year breakdown</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Deduplicate Toggle -->
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-bold text-zinc-700 cursor-pointer select-none">
+            <input id="toggle-dedup" type="checkbox" checked onchange="reprocessWorkbookRows()" class="w-3.5 h-3.5 accent-zinc-950 rounded" />
+            <span>Remove duplicate Matric No</span>
+          </label>
+
+          <button type="button" onclick="resetLoadedFile()" class="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">
+            Clear File
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Split Layout: Left Controls + Right Giant Wheel -->
+      <div id="workspace-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- =============================================================== -->
+        <!-- LEFT COLUMN: SIMULTANEOUS WINNER CONFIG + ROSTER / HISTORY      -->
+        <!-- =============================================================== -->
+        <div id="left-controls-col" class="lg:col-span-5 space-y-5">
+
+          <!-- 1. Simultaneous Draw Configuration Card -->
+          <div class="bg-white rounded-2xl border border-zinc-200 p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base sm:text-lg font-black text-zinc-950">Draw Configuration</h2>
+              <span id="eligible-count-pill" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-zinc-950 text-yellow-400 shrink-0">0 attending on wheel</span>
+            </div>
+
+            <!-- Number of Winners to Draw at Once -->
+            <div class="space-y-2 pt-3 border-t border-zinc-100">
+              <label class="block text-xs font-bold uppercase tracking-wider text-zinc-500">How Many Winners to Pick (1–15)</label>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="adjustWinnerCount(-1)" class="w-10 h-10 rounded-xl bg-zinc-100 hover:bg-zinc-200 font-black text-zinc-950 flex items-center justify-center shrink-0 transition">−</button>
+                <input id="winner-count-input" type="number" min="1" max="15" value="3" oninput="handleWinnerCountInput(this.value)"
+                  class="w-20 h-10 text-center bg-zinc-50 border border-zinc-300 rounded-xl font-black text-base text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400" />
+                <button type="button" onclick="adjustWinnerCount(1)" class="w-10 h-10 rounded-xl bg-zinc-100 hover:bg-zinc-200 font-black text-zinc-950 flex items-center justify-center shrink-0 transition">+</button>
+
+                <div class="flex items-center gap-1 ml-auto flex-wrap">
+                  <button type="button" onclick="setWinnerCount(1)" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-yellow-300 text-xs font-extrabold text-zinc-800 transition">1</button>
+                  <button type="button" onclick="setWinnerCount(2)" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-yellow-300 text-xs font-extrabold text-zinc-800 transition">2</button>
+                  <button type="button" onclick="setWinnerCount(3)" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-yellow-300 text-xs font-extrabold text-zinc-800 transition">3</button>
+                  <button type="button" onclick="setWinnerCount(5)" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-yellow-300 text-xs font-extrabold text-zinc-800 transition">5</button>
+                  <button type="button" onclick="setWinnerCount(10)" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-yellow-300 text-xs font-extrabold text-zinc-800 transition">10</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Select Year Individually Per Winner -->
+            <div class="space-y-2 pt-3 border-t border-zinc-100">
+              <div class="flex items-center justify-between gap-2">
+                <label class="block text-xs font-bold uppercase tracking-wider text-zinc-500">Select Year for Each Winner</label>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="fillAllWinnerYears('any')" class="px-2 py-1 rounded-md bg-zinc-100 hover:bg-zinc-200 text-[11px] font-bold text-zinc-700 transition">All Any</button>
+                  <button type="button" onclick="fillAllWinnerYears('mix')" class="px-2 py-1 rounded-md bg-yellow-300 hover:bg-yellow-400 text-[11px] font-extrabold text-zinc-950 transition">Mix Years</button>
+                </div>
+              </div>
+              <div id="winner-year-slots" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- Exclude Previous Winners -->
+            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer select-none">
+              <input id="exclude-prev-checkbox" type="checkbox" checked onchange="toggleExcludePrevious(this.checked)" class="w-4 h-4 accent-zinc-950 rounded" />
+              <span class="text-xs font-bold text-zinc-700">Exclude previous winners from future spins</span>
+            </label>
+
+            <!-- Live Validation Alert -->
+            <div id="wheel-warning-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-start gap-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+              <span id="wheel-warning-text"></span>
+            </div>
+          </div>
+
+          <!-- 2. Tabbed Roster & Winners History Card -->
+          <div class="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+            <div class="p-3 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between gap-2">
+              <div class="inline-flex bg-zinc-200/80 p-1 rounded-xl">
+                <button id="side-tab-history" type="button" onclick="switchSideTab('history')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5">
+                  <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+                  <span>Winners (<span id="side-history-count">0</span>)</span>
+                </button>
+                <button id="side-tab-roster" type="button" onclick="switchSideTab('roster')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                  <span>Attending (<span id="side-roster-count">0/0</span>)</span>
+                </button>
+              </div>
+
+              <!-- History Action Buttons -->
+              <div id="history-actions-bar" class="flex items-center gap-1">
+                <button type="button" onclick="exportWinnersXlsx()" title="Export Winners (.xlsx)" class="p-1.5 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200 transition">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="clearWinnersHistory()" title="Clear Winners" class="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-100 transition">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Winners History Panel -->
+            <div id="side-panel-history" class="p-4 space-y-2.5 max-h-80 overflow-y-auto"></div>
+
+            <!-- Imported Attendees Panel (With Quick Search & Attendance Checkboxes) -->
+            <div id="side-panel-roster" class="hidden p-4 space-y-3">
+              <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input id="roster-search-input" type="text" oninput="renderSideRosterPanel()" placeholder="Search name, matric, or year..."
+                    class="w-full pl-8 pr-3 py-2 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-medium text-zinc-900 focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:bg-white" />
+                </div>
+                <button type="button" onclick="setAllAttending(true)" class="px-2.5 py-2 rounded-xl bg-zinc-950 text-yellow-400 text-[11px] font-extrabold hover:bg-zinc-800 shrink-0">All</button>
+                <button type="button" onclick="setAllAttending(false)" class="px-2.5 py-2 rounded-xl bg-zinc-100 text-zinc-700 text-[11px] font-bold hover:bg-zinc-200 shrink-0">None</button>
+              </div>
+              <div id="side-roster-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- RIGHT COLUMN: GIANT SPIN THE WHEEL STAGE & WINNERS SPOTLIGHT    -->
+        <!-- =============================================================== -->
+        <div id="right-wheel-col" class="lg:col-span-7 space-y-5">
+          <div class="bg-white rounded-3xl border border-zinc-200 p-6 sm:p-8 shadow-sm text-center space-y-6 relative overflow-hidden">
+            <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-zinc-950 via-yellow-400 to-zinc-950"></div>
+
+            <!-- Active Wheel Stage with Single Top Pointer -->
+            <div class="wheel-stage">
+              <div id="wheel-pointer" class="absolute -top-4 left-1/2 -translate-x-1/2 z-20 drop-shadow-lg origin-top">
+                <svg width="40" height="44" viewBox="0 0 40 44" fill="none">
+                  <path d="M20 42L4 8C2.5 4.8 4.8 1 8.4 1H31.6C35.2 1 37.5 4.8 36 8L20 42Z" fill="#facc15" stroke="#09090b" stroke-width="3.5" stroke-linejoin="round"/>
+                  <circle cx="20" cy="11" r="4" fill="#09090b"/>
+                </svg>
+              </div>
+              <canvas id="wheel-canvas"></canvas>
+            </div>
+
+            <!-- Spin Action Button & Live Attending Breakdown -->
+            <div class="space-y-3">
+              <button id="spin-btn" type="button" onclick="spinWheelSimultaneously()"
+                class="w-full sm:w-auto px-10 py-4 rounded-2xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed text-yellow-400 font-black text-base sm:text-lg shadow-xl shadow-zinc-950/20 transition inline-flex items-center justify-center gap-3">
+                <i data-lucide="sparkles" class="w-5 h-5"></i>
+                <span id="spin-btn-label">Spin & Pick 3 Winners</span>
+              </button>
+
+              <!-- Attending Count Breakdown by Year -->
+              <div id="year-pool-chips" class="flex flex-wrap items-center justify-center gap-2 pt-1"></div>
+            </div>
+          </div>
+
+          <!-- Latest Simultaneous Draw Spotlight Card -->
+          <div id="latest-winners-card" class="hidden cgma-dark-grid rounded-3xl p-5 sm:p-6 border-2 border-yellow-400 shadow-xl text-white space-y-4 animate-pop">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-yellow-400 text-zinc-950 flex items-center justify-center">
+                  <i data-lucide="award" class="w-5 h-5"></i>
+                </span>
+                <div>
+                  <p class="text-[11px] font-mono font-extrabold uppercase tracking-wider text-yellow-400">Latest Draw</p>
+                  <p id="latest-draw-time" class="text-xs text-zinc-400"></p>
+                </div>
+              </div>
+              <button type="button" onclick="copyLatestWinners()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-yellow-300 border border-white/15 transition flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+            <div id="latest-winners-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- COMPLETE SELF-CONTAINED APPLICATION JAVASCRIPT                        -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. STATE & CONSTANTS
+    // =========================================================================
+    let workbookRef = null;
+    let activeSheetName = '';
+    let rawSheetRows = [];
+    let rawSheetHeaders = [];
+    let loadedFileName = '';
+
+    // Active column mapping (auto-detected from uploaded Excel headers)
+    let colMap = {
+      name: '',
+      matric: '',
+      year: '',
+      attendance: ''
+    };
+
+    // Parsed participants & draw state
+    let attendees = [];           // { id, name, matric, year, attending }
+    let duplicateEntries = [];    // { excelRow, name, matric, year, originalRow, originalName }
+    let duplicatesRemovedCount = 0;
+    let availableYears = ['Year 1', 'Year 2', 'Year 3', 'Year 4'];
+
+    // Simultaneous draw settings & history
+    let winnerCount = 3;
+    let winnerSlotYears = ['ANY', 'ANY', 'ANY'];
+    let excludePrevious = true;
+    let winnersHistory = [];      // [{ round, drawnAt, winners: [{ slotNumber, requestedYear, attendee }] }]
+    let latestDrawRound = null;
+    let sideTab = 'history';      // 'history' | 'roster'
+
+    // Wheel animation state
+    let currentWheelAngle = 0;
+    let isSpinning = false;
+    let lastTickSliceIdx = -1;
+    let wheelDisplaySlices = [];
+
+    // =========================================================================
+    // 2. UTILITY HELPERS
+    // =========================================================================
+    function refreshIcons() {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (err) {
+        // Fail gracefully if icon script is still loading
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTimeNow() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function normalizeYearValue(raw) {
+      const s = String(raw ?? '').trim();
+      if (!s) return 'Other';
+      const lower = s.toLowerCase();
+      if (/^(1|y1|yr\s*1|year\s*1|tahun\s*1|1st(\s*year)?)$/.test(lower)) return 'Year 1';
+      if (/^(2|y2|yr\s*2|year\s*2|tahun\s*2|2nd(\s*year)?)$/.test(lower)) return 'Year 2';
+      if (/^(3|y3|yr\s*3|year\s*3|tahun\s*3|3rd(\s*year)?)$/.test(lower)) return 'Year 3';
+      if (/^(4|y4|yr\s*4|year\s*4|tahun\s*4|4th(\s*year)?)$/.test(lower)) return 'Year 4';
+      if (/^(5|y5|yr\s*5|year\s*5|tahun\s*5|5th(\s*year)?)$/.test(lower)) return 'Year 5';
+      const numMatch = lower.match(/(?:year|tahun|yr|y)\s*(\d)/);
+      if (numMatch) return `Year ${numMatch[1]}`;
+      return s;
+    }
+
+    function parseAttendanceFlag(rawVal) {
+      const cleaned = String(rawVal ?? '').trim().toLowerCase();
+      if (!cleaned) return false;
+      if (['absent', 'no', 'n', 'false', '0', 'tidak', 'tidak hadir', 'not attending', 'not present', 'pending', '-', 'none', 'x_no'].includes(cleaned)) {
+        return false;
+      }
+      if (['present', 'yes', 'y', 'true', '1', 'attend', 'attended', 'attending', 'hadir', 'checked in', 'checked-in', 'ok', 'done', '✓', '✔', 'x'].includes(cleaned)) {
+        return true;
+      }
+      if (cleaned.includes('hadir') && !cleaned.includes('tidak')) return true;
+      if (cleaned.includes('present') || cleaned.includes('attend')) return true;
+      return true;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-zinc-950 text-yellow-400 border-yellow-400/50',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-zinc-900 text-white border-zinc-700'
+      };
+      const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info';
+
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto animate-toast px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2.5 ${styles[type] || styles.info}`;
+      el.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      refreshIcons();
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(16px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 3000);
+    }
+
+    function copyTextSafe(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg || 'Copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Could not copy automatically.', 'error');
+      }
+      ta.remove();
+    }
+
+    // =========================================================================
+    // 3. XLSX / CSV FILE IMPORT, HIDDEN ROW FILTERING & COLUMN DETECTION
+    // =========================================================================
+    function triggerFileUpload() {
+      const input = document.getElementById('xlsx-file-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    function handleDragOver(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const dz = document.getElementById('xlsx-dropzone');
+      if (dz) dz.classList.add('dropzone-active');
+    }
+
+    function handleDragLeave(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const dz = document.getElementById('xlsx-dropzone');
+      if (dz) dz.classList.remove('dropzone-active');
+    }
+
+    function handleFileDrop(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const dz = document.getElementById('xlsx-dropzone');
+      if (dz) dz.classList.remove('dropzone-active');
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) processUploadedFile(file);
+    }
+
+    function handleFileInputChange(event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) processUploadedFile(file);
+    }
+
+    function processUploadedFile(file) {
+      if (typeof XLSX === 'undefined') {
+        showToast('Spreadsheet library failed to load. Please refresh and try again.', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          if (!wb || !wb.SheetNames || wb.SheetNames.length === 0) {
+            showToast('No worksheets found in this file.', 'error');
+            return;
+          }
+
+          workbookRef = wb;
+          loadedFileName = file.name;
+          activeSheetName = wb.SheetNames[0];
+          winnersHistory = [];
+          latestDrawRound = null;
+
+          loadActiveSheet(activeSheetName);
+          showToast(`Loaded ${attendees.filter(a => a.attending).length} attending from "${file.name}"`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Could not read file. Please upload a valid .xlsx, .xls, or .csv file.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function detectHeaderRowIndex(matrix, hiddenRowSet) {
+      const maxScan = Math.min(matrix.length, 15);
+      let bestIdx = 0;
+      let bestScore = -1;
+
+      for (let r = 0; r < maxScan; r++) {
+        if (hiddenRowSet.has(r)) continue;
+        const row = matrix[r] || [];
+        const nonEmpty = row.map(c => String(c ?? '').trim()).filter(Boolean);
+        if (nonEmpty.length === 0) continue;
+
+        let score = 0;
+        nonEmpty.forEach(cell => {
+          const lc = cell.toLowerCase();
+          if (/full\s*name|student\s*name|participant|^name$|nama/.test(lc)) score += 5;
+          if (/matric|matrik|student\s*id|id\s*no/.test(lc)) score += 4;
+          if (/^year$|year\s*of\s*study|tahun|cohort/.test(lc)) score += 3;
+          if (/attend|status|present|kehadiran|hadir|check[\s-]?in/.test(lc)) score += 3;
+          if (/timestamp|email/.test(lc)) score += 1;
+        });
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = r;
+        }
+      }
+      return bestIdx;
+    }
+
+    function autoDetectColumn(headers, patterns, excludeSet = new Set()) {
+      for (const rx of patterns) {
+        const match = headers.find(h => !excludeSet.has(h) && rx.test(h.toLowerCase()));
+        if (match) return match;
+      }
+      return '';
+    }
+
+    function loadActiveSheet(sheetName) {
+      if (!workbookRef || !workbookRef.Sheets[sheetName]) return;
+      activeSheetName = sheetName;
+      const sheet = workbookRef.Sheets[sheetName];
+      const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: true });
+
+      if (!matrix || matrix.length === 0) {
+        rawSheetHeaders = [];
+        rawSheetRows = [];
+        attendees = [];
+        showToast('Selected worksheet is empty.', 'error');
+        return;
+      }
+
+      // Track hidden / filtered-out Excel rows from sheet['!rows']
+      const hiddenRowSet = new Set();
+      if (Array.isArray(sheet['!rows'])) {
+        sheet['!rows'].forEach((meta, idx) => {
+          if (meta && meta.hidden) hiddenRowSet.add(idx);
+        });
+      }
+
+      const headerIdx = detectHeaderRowIndex(matrix, hiddenRowSet);
+      const headerRow = matrix[headerIdx] || [];
+
+      // Build unique non-empty header names
+      const usedHeaderNames = new Set();
+      rawSheetHeaders = headerRow.map((cell, colIdx) => {
+        let base = String(cell ?? '').trim() || `Column ${colIdx + 1}`;
+        let unique = base;
+        let suffix = 2;
+        while (usedHeaderNames.has(unique)) {
+          unique = `${base} (${suffix++})`;
+        }
+        usedHeaderNames.add(unique);
+        return unique;
+      });
+
+      // Extract only visible data rows below header row
+      rawSheetRows = [];
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        if (hiddenRowSet.has(r)) continue;
+        const cells = matrix[r] || [];
+        const hasAnyValue = cells.some(v => String(v ?? '').trim() !== '');
+        if (!hasAnyValue) continue;
+
+        const rowObj = { _excelRow: r + 1 };
+        rawSheetHeaders.forEach((h, cIdx) => {
+          rowObj[h] = cells[cIdx] !== undefined ? cells[cIdx] : '';
+        });
+        rawSheetRows.push(rowObj);
+      }
+
+      // Auto-detect relevant columns
+      const used = new Set();
+      colMap.name = autoDetectColumn(rawSheetHeaders, [
+        /full\s*name/,
+        /student\s*name|participant\s*name/,
+        /^name$|nama/
+      ], used);
+      if (!colMap.name && rawSheetHeaders.length > 0) {
+        colMap.name = rawSheetHeaders.find(h => !/timestamp|time|date|no\.?|#/i.test(h)) || rawSheetHeaders[0];
+      }
+      if (colMap.name) used.add(colMap.name);
+
+      colMap.matric = autoDetectColumn(rawSheetHeaders, [
+        /matric|matrik/,
+        /student\s*id|id\s*number|no\.?\s*id/
+      ], used);
+      if (colMap.matric) used.add(colMap.matric);
+
+      colMap.year = autoDetectColumn(rawSheetHeaders, [
+        /^year$|year\s*of\s*study|academic\s*year/,
+        /year|tahun|cohort/
+      ], used);
+      if (colMap.year) used.add(colMap.year);
+
+      colMap.attendance = autoDetectColumn(rawSheetHeaders, [
+        /attendance|kehadiran/,
+        /present|hadir|check[\s-]?in/,
+        /^status$/
+      ], used);
+
+      reprocessWorkbookRows();
+    }
+
+    function reprocessWorkbookRows() {
+      const dedupEnabled = document.getElementById('toggle-dedup')
+        ? document.getElementById('toggle-dedup').checked
+        : true;
+
+      const seenMatrics = new Map();
+      const parsed = [];
+      const dupList = [];
+      let dupCount = 0;
+
+      rawSheetRows.forEach((row, idx) => {
+        const rawName = colMap.name ? String(row[colMap.name] ?? '').trim() : '';
+        if (!rawName) return;
+
+        // Clean Matric Number spacing & uppercase for accurate deduplication
+        const rawMatric = colMap.matric ? String(row[colMap.matric] ?? '').trim() : '';
+        const cleanMatric = rawMatric.replace(/\s+/g, '').toUpperCase();
+        const yearVal = colMap.year ? normalizeYearValue(row[colMap.year]) : 'Year 1';
+
+        if (cleanMatric) {
+          if (seenMatrics.has(cleanMatric)) {
+            const firstSeen = seenMatrics.get(cleanMatric);
+            dupList.push({
+              excelRow: row._excelRow || (idx + 2),
+              name: rawName,
+              matric: cleanMatric,
+              year: yearVal,
+              originalRow: firstSeen.excelRow,
+              originalName: firstSeen.name
+            });
+            if (dedupEnabled) {
+              dupCount++;
+              return;
+            }
+          } else {
+            seenMatrics.set(cleanMatric, {
+              excelRow: row._excelRow || (idx + 2),
+              name: rawName
+            });
+          }
+        }
+
+        const isAttending = colMap.attendance
+          ? parseAttendanceFlag(row[colMap.attendance])
+          : true;
+
+        parsed.push({
+          id: `att_${idx}_${cleanMatric || rawName.slice(0, 8)}`,
+          name: rawName,
+          matric: cleanMatric,
+          year: yearVal,
+          attending: isAttending
+        });
+      });
+
+      attendees = parsed;
+      duplicateEntries = dupList;
+      duplicatesRemovedCount = dupCount;
+
+      // Determine sorted list of available years in the dataset
+      const yearSet = new Set(attendees.map(a => a.year));
+      const standardOrder = ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5'];
+      const sortedYears = [
+        ...standardOrder.filter(y => yearSet.has(y)),
+        ...[...yearSet].filter(y => !standardOrder.includes(y)).sort()
+      ];
+      availableYears = sortedYears.length > 0 ? sortedYears : ['Year 1', 'Year 2', 'Year 3', 'Year 4'];
+
+      // Clamp winnerCount if fewer attending exist
+      const attendingTotal = attendees.filter(a => a.attending).length;
+      if (attendingTotal > 0 && attendingTotal < winnerCount) {
+        winnerCount = attendingTotal;
+      }
+      syncWinnerSlotYears();
+
+      showWorkspaceAndRender();
+    }
+
+    // =========================================================================
+    // 4. COLUMN MAPPER MODAL
+    // =========================================================================
+    function openMapperModal() {
+      if (!workbookRef) return;
+      const sheetSelect = document.getElementById('mapper-sheet-select');
+      sheetSelect.innerHTML = workbookRef.SheetNames.map(s =>
+        `<option value="${escapeHtml(s)}" ${s === activeSheetName ? 'selected' : ''}>${escapeHtml(s)}</option>`
+      ).join('');
+      populateMapperDropdowns();
+
+      const modal = document.getElementById('mapper-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      refreshIcons();
+    }
+
+    function closeMapperModal() {
+      const modal = document.getElementById('mapper-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function onMapperSheetChange() {
+      const sheetName = document.getElementById('mapper-sheet-select').value;
+      if (sheetName) {
+        loadActiveSheet(sheetName);
+        populateMapperDropdowns();
+      }
+    }
+
+    function populateMapperDropdowns() {
+      const makeOpts = (selectedVal, allowNone) => {
+        let html = allowNone ? `<option value="" ${!selectedVal ? 'selected' : ''}>— None —</option>` : '';
+        rawSheetHeaders.forEach(h => {
+          html += `<option value="${escapeHtml(h)}" ${selectedVal === h ? 'selected' : ''}>${escapeHtml(h)}</option>`;
+        });
+        return html;
+      };
+      document.getElementById('map-col-name').innerHTML = makeOpts(colMap.name, false);
+      document.getElementById('map-col-matric').innerHTML = makeOpts(colMap.matric, true);
+      document.getElementById('map-col-year').innerHTML = makeOpts(colMap.year, true);
+      document.getElementById('map-col-attendance').innerHTML = makeOpts(colMap.attendance, true);
+    }
+
+    function applyManualMapping() {
+      colMap.name = document.getElementById('map-col-name').value;
+      colMap.matric = document.getElementById('map-col-matric').value;
+      colMap.year = document.getElementById('map-col-year').value;
+      colMap.attendance = document.getElementById('map-col-attendance').value;
+      reprocessWorkbookRows();
+      closeMapperModal();
+      showToast('Column mapping updated!', 'success');
+    }
+
+    // =========================================================================
+    // 4B. DUPLICATE ENTRIES MODAL
+    // =========================================================================
+    function openDuplicatesModal() {
+      const dedupEnabled = document.getElementById('toggle-dedup')
+        ? document.getElementById('toggle-dedup').checked
+        : true;
+      document.getElementById('duplicates-modal-title').textContent =
+        `Duplicate Matric Numbers (${duplicateEntries.length})`;
+      document.getElementById('duplicates-modal-subtitle').textContent = dedupEnabled
+        ? 'These duplicate rows were skipped because the Matric Number already appeared earlier.'
+        : 'Duplicate removal is currently unchecked — these rows share an earlier Matric Number.';
+
+      const listEl = document.getElementById('duplicates-modal-list');
+      if (duplicateEntries.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-zinc-500 text-center py-8">No duplicate Matric Numbers found.</p>`;
+      } else {
+        listEl.innerHTML = duplicateEntries.map((d, i) => `
+          <div class="p-3 rounded-xl bg-white border border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-900 font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
+              <div class="min-w-0">
+                <p class="text-xs sm:text-sm font-extrabold text-zinc-950 break-words">${escapeHtml(d.name)}</p>
+                <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded bg-zinc-950 text-yellow-400 font-mono text-[10px] font-bold">${escapeHtml(d.matric)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[10px] font-bold">${escapeHtml(d.year)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 font-mono text-[10px] font-bold border border-amber-200">Excel Row #${d.excelRow}</span>
+                </div>
+              </div>
+            </div>
+            <div class="text-[11px] text-zinc-500 sm:text-right shrink-0 pl-8 sm:pl-0">
+              <p class="font-bold text-zinc-700">Duplicate of Row #${d.originalRow}</p>
+              <p class="truncate max-w-[200px]">${escapeHtml(d.originalName)}</p>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const modal = document.getElementById('duplicates-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      refreshIcons();
+    }
+
+    function closeDuplicatesModal() {
+      const modal = document.getElementById('duplicates-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyDuplicatesList() {
+      if (duplicateEntries.length === 0) {
+        showToast('No duplicates to copy.', 'info');
+        return;
+      }
+      const lines = [
+        `Duplicate Matric Numbers in ${loadedFileName} (${duplicateEntries.length})`,
+        ...duplicateEntries.map((d, i) =>
+          `${i + 1}. Row #${d.excelRow}: ${d.name} (${d.matric}, ${d.year}) — duplicate of Row #${d.originalRow} (${d.originalName})`
+        )
+      ];
+      copyTextSafe(lines.join('\n'), 'Duplicate list copied to clipboard!');
+    }
+
+    // =========================================================================
+    // 5. ELIGIBILITY POOL & SIMULTANEOUS INDIVIDUAL-YEAR WINNER SOLVER
+    // =========================================================================
+    function getDrawnAttendeeIds() {
+      const ids = new Set();
+      winnersHistory.forEach(round => {
+        round.winners.forEach(w => ids.add(w.attendee.id));
+      });
+      return ids;
+    }
+
+    function getEligiblePool() {
+      const drawnIds = excludePrevious ? getDrawnAttendeeIds() : new Set();
+      return attendees.filter(a => a.attending && !drawnIds.has(a.id));
+    }
+
+    function syncWinnerSlotYears() {
+      while (winnerSlotYears.length < winnerCount) {
+        winnerSlotYears.push('ANY');
+      }
+      winnerSlotYears = winnerSlotYears.slice(0, winnerCount).map(yr =>
+        yr === 'ANY' || availableYears.includes(yr) ? yr : 'ANY'
+      );
+    }
+
+    function selectSimultaneousWinners(pool, slotYears) {
+      if (pool.length < slotYears.length) {
+        return {
+          ok: false,
+          error: `Requested ${slotYears.length} winner(s), but only ${pool.length} attending participant(s) are eligible.`
+        };
+      }
+
+      // Assign specific year slots before 'ANY' slots so specific cohorts are never starved
+      const indexedSlots = slotYears.map((yr, idx) => ({ slotIndex: idx, requestedYear: yr }));
+      indexedSlots.sort((a, b) => (a.requestedYear === 'ANY' ? 1 : 0) - (b.requestedYear === 'ANY' ? 1 : 0));
+
+      const usedIds = new Set();
+      const picks = new Array(slotYears.length);
+
+      for (const slot of indexedSlots) {
+        const candidates = pool.filter(a => {
+          if (usedIds.has(a.id)) return false;
+          if (slot.requestedYear === 'ANY') return true;
+          return a.year === slot.requestedYear;
+        });
+
+        if (candidates.length === 0) {
+          const yrLabel = slot.requestedYear === 'ANY' ? 'Any Year' : slot.requestedYear;
+          return {
+            ok: false,
+            error: `Not enough attending participants for Winner #${slot.slotIndex + 1} (${yrLabel}).`
+          };
+        }
+
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        usedIds.add(chosen.id);
+        picks[slot.slotIndex] = {
+          slotNumber: slot.slotIndex + 1,
+          requestedYear: slot.requestedYear,
+          attendee: chosen
+        };
+      }
+
+      return { ok: true, picks };
+    }
+
+    function validateDrawRules(pool, slotYears) {
+      if (pool.length === 0) {
+        return 'No attending participants left on the wheel. Check attendees or clear Winners.';
+      }
+      if (pool.length < slotYears.length) {
+        return `Requested ${slotYears.length} winner(s), but only ${pool.length} attending participant(s) remain on the wheel.`;
+      }
+      for (const yr of availableYears) {
+        const needed = slotYears.filter(s => s === yr).length;
+        const avail = pool.filter(p => p.year === yr).length;
+        if (needed > avail) {
+          return `Selected ${needed} winner(s) from ${yr}, but only ${avail} attending from ${yr}.`;
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 6. CONFIG HANDLERS (WINNER COUNT, INDIVIDUAL YEARS & ATTENDANCE)
+    // =========================================================================
+    function setWinnerCount(n) {
+      winnerCount = Math.max(1, Math.min(15, n));
+      syncWinnerSlotYears();
+      renderAll();
+    }
+
+    function adjustWinnerCount(delta) {
+      setWinnerCount(winnerCount + delta);
+    }
+
+    function handleWinnerCountInput(val) {
+      const num = parseInt(val, 10);
+      if (!isNaN(num)) setWinnerCount(num);
+    }
+
+    function setIndividualWinnerYear(slotIndex, yearVal) {
+      syncWinnerSlotYears();
+      winnerSlotYears[slotIndex] = yearVal;
+      renderAll();
+    }
+
+    function fillAllWinnerYears(mode) {
+      syncWinnerSlotYears();
+      const eligible = getEligiblePool();
+      const nonEmptyYears = availableYears.filter(yr => eligible.some(p => p.year === yr));
+      const cycleSource = nonEmptyYears.length > 0 ? nonEmptyYears : availableYears;
+      winnerSlotYears = winnerSlotYears.map((_, idx) => {
+        if (mode === 'mix' && cycleSource.length > 0) {
+          return cycleSource[idx % cycleSource.length];
+        }
+        return 'ANY';
+      });
+      renderAll();
+    }
+
+    function toggleExcludePrevious(checked) {
+      excludePrevious = Boolean(checked);
+      renderAll();
+    }
+
+    function toggleAttendeeStatus(attendeeId) {
+      const person = attendees.find(a => a.id === attendeeId);
+      if (!person) return;
+      person.attending = !person.attending;
+      renderAll();
+    }
+
+    function setAllAttending(flag) {
+      attendees.forEach(a => { a.attending = Boolean(flag); });
+      renderAll();
+    }
+
+    function switchSideTab(tab) {
+      sideTab = tab;
+      renderSideTabs();
+    }
+
+    function resetLoadedFile() {
+      workbookRef = null;
+      activeSheetName = '';
+      rawSheetRows = [];
+      rawSheetHeaders = [];
+      loadedFileName = '';
+      attendees = [];
+      duplicateEntries = [];
+      duplicatesRemovedCount = 0;
+      winnersHistory = [];
+      latestDrawRound = null;
+
+      document.getElementById('import-hero-section').classList.remove('hidden');
+      document.getElementById('draw-workspace').classList.add('hidden');
+      document.getElementById('btn-open-mapper').classList.add('hidden');
+      document.getElementById('header-file-status').textContent = 'No file loaded';
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // 7. RENDERING WORKSPACE, CONFIG, ROSTER & HISTORY
+    // =========================================================================
+    function showWorkspaceAndRender() {
+      document.getElementById('import-hero-section').classList.add('hidden');
+      document.getElementById('draw-workspace').classList.remove('hidden');
+      document.getElementById('btn-open-mapper').classList.remove('hidden');
+      renderAll();
+      requestAnimationFrame(() => resizeAndDrawWheel());
+    }
+
+    function renderAll() {
+      const attendingTotal = attendees.filter(a => a.attending).length;
+      const eligible = getEligiblePool();
+      syncWinnerSlotYears();
+
+      // Header & File Summary Strip
+      document.getElementById('header-file-status').textContent = `${loadedFileName} • ${attendingTotal} attending`;
+      document.getElementById('loaded-filename').textContent = loadedFileName;
+      document.getElementById('attending-count-badge').textContent = `${attendingTotal} attending`;
+      document.getElementById('loaded-count-badge').textContent = `${attendees.length} total`;
+
+      const dedupBadge = document.getElementById('dedup-info-badge');
+      const dedupEnabled = document.getElementById('toggle-dedup')
+        ? document.getElementById('toggle-dedup').checked
+        : true;
+      if (duplicateEntries.length > 0) {
+        dedupBadge.innerHTML = `<i data-lucide="list" class="w-3 h-3"></i><span>${duplicateEntries.length} duplicate(s) ${dedupEnabled ? 'removed' : 'found'} — View</span>`;
+        dedupBadge.classList.remove('hidden');
+      } else {
+        dedupBadge.classList.add('hidden');
+      }
+
+      const yrSummaryParts = availableYears.map(yr => {
+        const attYr = attendees.filter(a => a.attending && a.year === yr).length;
+        return `${yr}: ${attYr}`;
+      });
+      document.getElementById('loaded-years-summary').textContent = yrSummaryParts.join(' • ');
+
+      // Config Card Updates
+      document.getElementById('eligible-count-pill').textContent = `${eligible.length} attending on wheel`;
+      document.getElementById('winner-count-input').value = winnerCount;
+      document.getElementById('exclude-prev-checkbox').checked = excludePrevious;
+
+      // Render Individual Winner Year Selectors
+      const slotsWrap = document.getElementById('winner-year-slots');
+      slotsWrap.innerHTML = Array.from({ length: winnerCount }, (_, idx) => {
+        const cur = winnerSlotYears[idx] || 'ANY';
+        const yearOpts = availableYears.map(yr => {
+          const cnt = eligible.filter(p => p.year === yr).length;
+          return `<option value="${escapeHtml(yr)}" ${cur === yr ? 'selected' : ''}>${escapeHtml(yr)} (${cnt})</option>`;
+        }).join('');
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-zinc-950 text-yellow-400 text-xs font-black flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="text-xs font-extrabold text-zinc-900">Winner #${idx + 1}</span>
+            </div>
+            <select onchange="setIndividualWinnerYear(${idx}, this.value)"
+              class="px-2.5 py-1.5 rounded-lg bg-white border border-zinc-300 text-xs font-bold text-zinc-950 focus:outline-none focus:ring-2 focus:ring-yellow-400">
+              <option value="ANY" ${cur === 'ANY' ? 'selected' : ''}>Any Year (${eligible.length})</option>
+              ${yearOpts}
+            </select>
+          </div>
+        `;
+      }).join('');
+
+      // Validation & Spin Button State
+      const warningMsg = validateDrawRules(eligible, winnerSlotYears);
+      const warnBox = document.getElementById('wheel-warning-box');
+      const warnText = document.getElementById('wheel-warning-text');
+      const spinBtn = document.getElementById('spin-btn');
+      const spinLabel = document.getElementById('spin-btn-label');
+
+      spinLabel.textContent = winnerCount === 1
+        ? 'Spin & Pick 1 Winner'
+        : `Spin & Pick ${winnerCount} Winners`;
+
+      if (warningMsg) {
+        warnText.textContent = warningMsg;
+        warnBox.classList.remove('hidden');
+        spinBtn.disabled = true;
+      } else {
+        warnBox.classList.add('hidden');
+        spinBtn.disabled = isSpinning;
+      }
+
+      // Attending Pool Chips under Spin Button
+      const chipsWrap = document.getElementById('year-pool-chips');
+      chipsWrap.innerHTML = availableYears.map(yr => {
+        const cnt = eligible.filter(p => p.year === yr).length;
+        return `
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${cnt > 0 ? 'bg-zinc-950 text-yellow-400 border-zinc-950' : 'bg-zinc-100 text-zinc-400 border-zinc-200'}">
+            ${escapeHtml(yr)}: ${cnt}
+          </span>
+        `;
+      }).join('');
+
+      renderSideTabs();
+      renderLatestWinnersSpotlight();
+      drawWheelCanvas();
+      refreshIcons();
+    }
+
+    function renderSideTabs() {
+      const totalWinners = winnersHistory.reduce((sum, r) => sum + r.winners.length, 0);
+      const attendingTotal = attendees.filter(a => a.attending).length;
+
+      document.getElementById('side-history-count').textContent = totalWinners;
+      document.getElementById('side-roster-count').textContent = `${attendingTotal}/${attendees.length}`;
+
+      const btnHist = document.getElementById('side-tab-history');
+      const btnRoster = document.getElementById('side-tab-roster');
+      const panelHist = document.getElementById('side-panel-history');
+      const panelRoster = document.getElementById('side-panel-roster');
+      const histActions = document.getElementById('history-actions-bar');
+
+      if (sideTab === 'history') {
+        btnHist.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-zinc-950 text-yellow-400 shadow-sm transition flex items-center gap-1.5';
+        btnRoster.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-zinc-600 hover:text-zinc-950 transition flex items-center gap-1.5';
+        panelHist.classList.remove('hidden');
+        panelRoster.classList.add('hidden');
+        histActions.classList.remove('hidden');
+        renderSideHistoryPanel();
+      } else {
+        btnRoster.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-zinc-950 text-yellow-400 shadow-sm transition flex items-center gap-1.5';
+        btnHist.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-zinc-600 hover:text-zinc-950 transition flex items-center gap-1.5';
+        panelRoster.classList.remove('hidden');
+        panelHist.classList.add('hidden');
+        histActions.classList.add('hidden');
+        renderSideRosterPanel();
+      }
+      refreshIcons();
+    }
+
+    function renderSideHistoryPanel() {
+      const container = document.getElementById('side-panel-history');
+      if (winnersHistory.length === 0) {
+        container.innerHTML = `<p class="text-xs text-zinc-400 text-center py-6">No winners drawn yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = [...winnersHistory].reverse().map(round => `
+        <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="font-extrabold text-zinc-950">Round #${round.round}</span>
+            <span class="text-zinc-400">${escapeHtml(round.drawnAt)}</span>
+          </div>
+          <div class="space-y-1.5">
+            ${round.winners.map(w => `
+              <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-2 rounded-lg border border-zinc-200">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-5 h-5 rounded-md bg-zinc-950 text-yellow-400 text-[10px] font-black flex items-center justify-center shrink-0">#${w.slotNumber}</span>
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-zinc-950 truncate">${escapeHtml(w.attendee.name)}</p>
+                    <p class="text-[10px] font-mono text-zinc-500 truncate">${escapeHtml(w.attendee.matric || '—')} • ${escapeHtml(w.attendee.year)}</p>
+                  </div>
+                </div>
+                ${w.requestedYear && w.requestedYear !== 'ANY'
+                  ? `<span class="px-1.5 py-0.5 rounded bg-yellow-200 text-zinc-950 text-[10px] font-bold shrink-0">${escapeHtml(w.requestedYear)}</span>`
+                  : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderSideRosterPanel() {
+      const query = (document.getElementById('roster-search-input').value || '').trim().toLowerCase();
+      const drawnIds = getDrawnAttendeeIds();
+      const filtered = attendees.filter(a => {
+        if (!query) return true;
+        return a.name.toLowerCase().includes(query) ||
+               a.matric.toLowerCase().includes(query) ||
+               a.year.toLowerCase().includes(query);
+      });
+
+      const listEl = document.getElementById('side-roster-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-zinc-400 text-center py-6">No matching attendees.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(a => {
+        const isWon = drawnIds.has(a.id);
+        return `
+          <button type="button" onclick="toggleAttendeeStatus('${escapeHtml(a.id)}')"
+            class="w-full text-left p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+              a.attending
+                ? 'bg-white border-zinc-200 hover:border-zinc-950'
+                : 'bg-zinc-100/70 border-zinc-200 opacity-60 hover:opacity-90'
+            }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                a.attending ? 'bg-zinc-950 text-yellow-400' : 'border border-zinc-400 bg-white'
+              }">
+                ${a.attending ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-zinc-950 truncate">${escapeHtml(a.name)}</p>
+                <p class="text-[10px] font-mono text-zinc-500 truncate">${escapeHtml(a.matric || '—')} • ${escapeHtml(a.year)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${isWon ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">WON</span>' : ''}
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                a.attending ? 'bg-yellow-300 text-zinc-950' : 'bg-zinc-200 text-zinc-600'
+              }">${a.attending ? 'ATTEND' : 'ABSENT'}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+      refreshIcons();
+    }
+
+    function renderLatestWinnersSpotlight() {
+      const card = document.getElementById('latest-winners-card');
+      const grid = document.getElementById('latest-winners-grid');
+      const timeEl = document.getElementById('latest-draw-time');
+
+      if (!latestDrawRound || !latestDrawRound.winners.length) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      card.classList.remove('hidden');
+      timeEl.textContent = `Round #${latestDrawRound.round} • ${latestDrawRound.drawnAt}`;
+      grid.innerHTML = latestDrawRound.winners.map(w => `
+        <div class="p-3.5 rounded-2xl bg-white/10 border border-white/15 flex items-center gap-3">
+          <span class="w-9 h-9 rounded-xl bg-yellow-400 text-zinc-950 font-black text-sm flex items-center justify-center shrink-0">#${w.slotNumber}</span>
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold text-white truncate">${escapeHtml(w.attendee.name)}</p>
+            <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+              ${w.attendee.matric ? `<span class="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] font-bold text-yellow-300">${escapeHtml(w.attendee.matric)}</span>` : ''}
+              <span class="px-1.5 py-0.5 rounded bg-yellow-400 text-zinc-950 text-[10px] font-extrabold">${escapeHtml(w.attendee.year)}</span>
+              ${w.requestedYear && w.requestedYear !== 'ANY' ? `<span class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 text-[10px] font-bold">Selected: ${escapeHtml(w.requestedYear)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 8. HIGH-DPI WHEEL CANVAS DRAWING & SIMULTANEOUS SPIN ANIMATION
+    // =========================================================================
+    function resizeAndDrawWheel() {
+      const canvas = document.getElementById('wheel-canvas');
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const size = Math.max(240, Math.min(430, Math.floor(rect.width || 360)));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(size * dpr);
+      canvas.height = Math.round(size * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawWheelCanvas();
+    }
+
+    function getVisualSlices(eligible) {
+      if (eligible.length === 0) {
+        return [{ id: 'empty', name: 'No Attending Left', year: '' }];
+      }
+      // Show all attending names cleanly (cap at 60 only for very large events so labels stay readable)
+      if (eligible.length <= 60) {
+        return eligible;
+      }
+      return eligible.slice(0, 60);
+    }
+
+    function drawWheelCanvas() {
+      const canvas = document.getElementById('wheel-canvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const size = canvas.width / dpr;
+      if (!size || size < 10) return;
+
+      const ctx = canvas.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = size / 2 - 4;
+      ctx.clearRect(0, 0, size, size);
+
+      const eligible = getEligiblePool();
+      const slices = isSpinning && wheelDisplaySlices.length > 0
+        ? wheelDisplaySlices
+        : getVisualSlices(eligible);
+      const sliceAngle = (2 * Math.PI) / slices.length;
+
+      const palette = [
+        { bg: '#09090b', fg: '#facc15' },
+        { bg: '#facc15', fg: '#09090b' },
+        { bg: '#27272a', fg: '#ffffff' },
+        { bg: '#fde047', fg: '#09090b' }
+      ];
+
+      slices.forEach((item, idx) => {
+        const start = currentWheelAngle + idx * sliceAngle;
+        const end = start + sliceAngle;
+        const theme = palette[idx % palette.length];
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, start, end);
+        ctx.closePath();
+        ctx.fillStyle = theme.bg;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = slices.length > 35 ? 0.8 : 1.5;
+        ctx.stroke();
+
+        // Slice Name Text
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + sliceAngle / 2);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = theme.fg;
+
+        let fontSize = 13;
+        if (slices.length > 42) fontSize = 8;
+        else if (slices.length > 28) fontSize = 9.5;
+        else if (slices.length > 16) fontSize = 11;
+
+        ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+        const maxChars = slices.length > 30 ? 13 : 16;
+        const label = item.name.length > maxChars ? item.name.slice(0, maxChars - 1) + '…' : item.name;
+        ctx.fillText(label, radius - 12, 0);
+        ctx.restore();
+      });
+
+      // Center CGMA Hub Cap
+      ctx.beginPath();
+      ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+      ctx.fillStyle = '#09090b';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#facc15';
+      ctx.stroke();
+
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 12px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CGMA', cx, cy);
+    }
+
+    function triggerPointerTick() {
+      const ptr = document.getElementById('wheel-pointer');
+      if (!ptr) return;
+      ptr.classList.remove('pointer-tick');
+      void ptr.offsetWidth;
+      ptr.classList.add('pointer-tick');
+    }
+
+    function spinWheelSimultaneously() {
+      if (isSpinning) return;
+
+      const eligible = getEligiblePool();
+      syncWinnerSlotYears();
+      const result = selectSimultaneousWinners(eligible, winnerSlotYears);
+      if (!result.ok) {
+        showToast(result.error, 'error');
+        return;
+      }
+
+      // Prepare visual slices and guarantee primary winner is on the wheel so pointer lands accurately on them
+      const visual = getVisualSlices(eligible).slice();
+      const primaryWinner = result.picks[0].attendee;
+      let winnerIdx = visual.findIndex(item => item.id === primaryWinner.id);
+      if (winnerIdx === -1) {
+        visual[0] = primaryWinner;
+        winnerIdx = 0;
+      }
+      wheelDisplaySlices = visual;
+
+      const sliceAngle = (2 * Math.PI) / visual.length;
+      const pointerAngle = -Math.PI / 2; // 12 o'clock top pointer
+      const jitter = (Math.random() - 0.5) * sliceAngle * 0.55;
+      const targetBase = pointerAngle - (winnerIdx + 0.5) * sliceAngle + jitter;
+      const extraSpins = (5 + Math.floor(Math.random() * 3)) * Math.PI * 2;
+      const startAngle = currentWheelAngle;
+      const delta = ((targetBase - startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) + extraSpins;
+
+      isSpinning = true;
+      lastTickSliceIdx = -1;
+      document.getElementById('spin-btn').disabled = true;
+
+      const duration = 3800;
+      const startTime = performance.now();
+
+      function animateFrame(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(1, elapsed / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        currentWheelAngle = startAngle + delta * eased;
+        drawWheelCanvas();
+
+        // Trigger subtle pointer bounce as slice borders cross 12 o'clock
+        const normalized = ((pointerAngle - currentWheelAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const currentSlice = Math.floor(normalized / sliceAngle);
+        if (currentSlice !== lastTickSliceIdx) {
+          lastTickSliceIdx = currentSlice;
+          if (t > 0.05 && t < 0.98) triggerPointerTick();
+        }
+
+        if (t < 1) {
+          requestAnimationFrame(animateFrame);
+        } else {
+          isSpinning = false;
+          wheelDisplaySlices = [];
+
+          const roundObj = {
+            round: winnersHistory.length + 1,
+            drawnAt: formatTimeNow(),
+            winners: result.picks
+          };
+          winnersHistory.push(roundObj);
+          latestDrawRound = roundObj;
+
+          renderAll();
+          openWinnerModal(roundObj);
+          launchConfetti();
+        }
+      }
+
+      requestAnimationFrame(animateFrame);
+    }
+
+    // =========================================================================
+    // 9. WINNERS MODAL, CONFETTI, COPY & EXCEL EXPORT
+    // =========================================================================
+    function openWinnerModal(roundObj) {
+      const count = roundObj.winners.length;
+      document.getElementById('winner-modal-title').textContent = count === 1
+        ? 'Lucky Students Selected!'
+        : `${count} Winners Selected!`;
+      document.getElementById('winner-modal-subtitle').textContent = `Round #${roundObj.round} • ${roundObj.drawnAt}`;
+
+      document.getElementById('winner-modal-grid').innerHTML = roundObj.winners.map(w => `
+        <div class="p-4 rounded-2xl bg-zinc-950 text-white border-2 border-yellow-400 flex items-center gap-3.5 shadow-md">
+          <div class="w-11 h-11 rounded-xl bg-yellow-400 text-zinc-950 font-black text-base flex items-center justify-center shrink-0">
+            #${w.slotNumber}
+          </div>
+          <div class="min-w-0">
+            <p class="font-extrabold text-sm sm:text-base text-white leading-snug break-words">${escapeHtml(w.attendee.name)}</p>
+            <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+              ${w.attendee.matric ? `<span class="px-2 py-0.5 rounded-md bg-white/10 font-mono text-[11px] font-bold text-yellow-300">${escapeHtml(w.attendee.matric)}</span>` : ''}
+              <span class="px-2 py-0.5 rounded-md bg-yellow-400 text-zinc-950 text-[11px] font-extrabold">${escapeHtml(w.attendee.year)}</span>
+              ${w.requestedYear && w.requestedYear !== 'ANY' ? `<span class="px-2 py-0.5 rounded-md bg-white/10 text-zinc-300 text-[10px] font-bold">Selected: ${escapeHtml(w.requestedYear)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      const modal = document.getElementById('winner-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      refreshIcons();
+    }
+
+    function closeWinnerModal() {
+      const modal = document.getElementById('winner-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyLatestWinners() {
+      if (!latestDrawRound || !latestDrawRound.winners.length) {
+        showToast('No winners to copy yet.', 'error');
+        return;
+      }
+      const lines = [
+        `CGMA Lucky Draw — Round #${latestDrawRound.round} (${latestDrawRound.drawnAt})`,
+        ...latestDrawRound.winners.map(w =>
+          `${w.slotNumber}. ${w.attendee.name}${w.attendee.matric ? ` (${w.attendee.matric})` : ''} - ${w.attendee.year}`
+        )
+      ];
+      copyTextSafe(lines.join('\n'), 'Winners copied to clipboard!');
+    }
+
+    function exportWinnersXlsx() {
+      if (winnersHistory.length === 0) {
+        showToast('No winners to export yet.', 'error');
+        return;
+      }
+      if (typeof XLSX === 'undefined') {
+        showToast('Spreadsheet library is unavailable.', 'error');
+        return;
+      }
+
+      const exportRows = [];
+      winnersHistory.forEach(r => {
+        r.winners.forEach(w => {
+          exportRows.push({
+            Round: r.round,
+            Winner: `#${w.slotNumber}`,
+            'Selected Year': !w.requestedYear || w.requestedYear === 'ANY' ? 'Any Year' : w.requestedYear,
+            'Full Name': w.attendee.name,
+            'Matric Number': w.attendee.matric,
+            Year: w.attendee.year,
+            'Drawn At': r.drawnAt
+          });
+        });
+      });
+
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Winners');
+      XLSX.writeFile(wb, `CGMA_Winners_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('Winners exported to .xlsx!', 'success');
+    }
+
+    function clearWinnersHistory() {
+      if (winnersHistory.length === 0) return;
+      winnersHistory = [];
+      latestDrawRound = null;
+      renderAll();
+      showToast('Winners history cleared.', 'info');
+    }
+
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.classList.remove('hidden');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const ctx = canvas.getContext('2d');
+      const colors = ['#facc15', '#09090b', '#ffffff', '#fde047', '#eab308'];
+
+      const particles = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 3 + Math.random() * 5.5,
+        size: 5 + Math.random() * 6,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.22,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+
+      let frames = 0;
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 130) {
+          requestAnimationFrame(tick);
+        } else {
+          canvas.classList.add('hidden');
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    // =========================================================================
+    // 10. INITIALIZATION & RESIZE LISTENER
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      const ws = document.getElementById('draw-workspace');
+      if (ws && !ws.classList.contains('hidden')) {
+        resizeAndDrawWheel();
+      }
+    });
+
+    window.onload = function () {
+      refreshIcons();
+    };
+  </script>
+</body>
+</html>
