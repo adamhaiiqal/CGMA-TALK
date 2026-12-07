@@ -1623,7 +1623,7 @@
       const count = roundObj.winners.length;
       document.getElementById('winner-modal-title').textContent = count === 1
         ? 'Lucky Students Selected!'
-        : `${count} Lucky Students Selected!`;
+        : `${count} Selected Students!`;
       document.getElementById('winner-modal-subtitle').textContent = `Round #${roundObj.round} • ${roundObj.drawnAt}`;
 
       document.getElementById('winner-modal-grid').innerHTML = roundObj.winners.map(w => `
